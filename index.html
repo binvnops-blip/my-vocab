@@ -85,6 +85,25 @@
     th, td { padding: 10px 10px; border-bottom: 1px solid var(--border); text-align: left; vertical-align: top; }
     th { background: #f8fafc; font-weight: 700; color: #334155; }
     .toast { position: fixed; bottom: 20px; right: 20px; background: #0f172a; color: #fff; padding: 11px 16px; border-radius: 10px; font-size: 14px; z-index: 999; box-shadow: 0 10px 24px rgba(0,0,0,0.2); }
+    
+    /* Việt -> Anh Typing Practice */
+    .va-hint-box {
+      font-family: "Courier New", Consolas, monospace;
+      font-size: 22px; font-weight: 800; letter-spacing: 4px;
+      color: #475569; background: #f8fafc; border: 1.5px dashed #cbd5e1;
+      padding: 10px 16px; border-radius: 10px; display: inline-block; margin: 10px 0 14px;
+    }
+    .va-input-row { display: flex; gap: 8px; justify-content: center; max-width: 440px; margin: 0 auto 12px; }
+    .va-input-row input { text-align: center; font-size: 18px; font-weight: 700; letter-spacing: 1px; }
+    .va-feedback {
+      margin: 12px auto 0; max-width: 500px; padding: 12px 14px; border-radius: 10px;
+      font-size: 16px; line-height: 1.6; text-align: center;
+    }
+    .va-feedback.ok { background: #f0fdf4; border: 1.5px solid #bbf7d0; color: #166534; }
+    .va-feedback.err { background: #fef2f2; border: 1.5px solid #fecaca; color: #991b1b; }
+    .ch-ok { color: #16a34a; font-weight: 800; }
+    .ch-err { color: #dc2626; font-weight: 800; text-decoration: underline wavy #dc2626; background: #fee2e2; padding: 0 2px; border-radius: 3px; }
+
     .hidden { display: none !important; }
   </style>
 </head>
@@ -140,10 +159,15 @@
       <div class="filter-panel">
         <div class="flex-row" style="justify-content:space-between; margin-bottom:10px;">
           <div class="flex-row">
-            <strong style="font-size:13.5px;">Chế độ ôn:</strong>
+            <strong style="font-size:13.5px;">Chiều học:</strong>
+            <select id="studyDirection" onchange="renderCurrentCard()" style="width:auto; padding:6px 10px; font-size:13px; font-weight:600; color:var(--primary);">
+              <option value="en_vi">🇬🇧 Anh → Việt (Nhìn từ đoán nghĩa)</option>
+              <option value="vi_en">🇻🇳 Việt → Anh (Nhìn nghĩa gõ từ)</option>
+            </select>
+            <strong style="font-size:13.5px; margin-left:4px;">Chế độ:</strong>
             <select id="studyMode" onchange="buildStudyQueue()" style="width:auto; padding:6px 10px; font-size:13px;">
-              <option value="srs">🧠 Lặp lại ngắt quãng (SRS - Đến hạn hôm nay)</option>
-              <option value="custom">🎯 Tự chọn theo Màu & Thời gian</option>
+              <option value="srs">🧠 SRS (Đến hạn hôm nay)</option>
+              <option value="custom">🎯 Tự chọn Màu & Thời gian</option>
             </select>
           </div>
           <div class="flex-row">
@@ -184,21 +208,58 @@
             <span id="fc-status-badge" class="badge st-new">🔵 Từ mới</span>
             <span id="fc-topic-badge" class="badge" style="background:#f1f5f9; color:#475569;"></span>
           </div>
-          <div class="fc-word" id="fc-word">Word</div>
-          <div class="fc-ipa" id="fc-ipa">/wɜːrd/ (n)</div>
-          <div id="fc-ipa-tv" class="hidden" style="font-size:15px; font-weight:700; color:#d97706; margin-top:-6px; margin-bottom:12px;"></div>
-          <div class="flex-row" style="justify-content:center; margin-bottom:8px;">
-            <button class="btn btn-secondary btn-sm" onclick="speakCurrent('en-US')">🔊 Nghe US</button>
-            <button class="btn btn-secondary btn-sm" onclick="speakCurrent('en-GB')">🔊 Nghe UK</button>
+
+          <!-- MẶT TRƯỚC: ANH -> VIỆT -->
+          <div id="front-en-vi">
+            <div class="fc-word" id="fc-word">Word</div>
+            <div class="fc-ipa" id="fc-ipa">/wɜːrd/ (n)</div>
+            <div id="fc-ipa-tv" class="hidden" style="font-size:15px; font-weight:700; color:#d97706; margin-top:-6px; margin-bottom:12px;"></div>
+            <div class="flex-row" style="justify-content:center; margin-bottom:8px;">
+              <button class="btn btn-secondary btn-sm" onclick="speakCurrent('en-US')">🔊 Nghe US</button>
+              <button class="btn btn-secondary btn-sm" onclick="speakCurrent('en-GB')">🔊 Nghe UK</button>
+            </div>
+            <div id="fc-front-actions" style="margin-top:14px;">
+              <button class="btn" style="min-width:180px;" onclick="flipCard()">👁️ Xem nghĩa & Đáp án</button>
+            </div>
           </div>
 
-          <div id="fc-front-actions" style="margin-top:14px;">
-            <button class="btn" style="min-width:180px;" onclick="flipCard()">👁️ Xem nghĩa & Đáp án</button>
+          <!-- MẶT TRƯỚC: VIỆT -> ANH -->
+          <div id="front-vi-en" class="hidden">
+            <div class="fc-meaning" id="va-meaning-front" style="font-size:26px; margin:10px 0 4px;">Nghĩa tiếng Việt</div>
+            <div id="va-pos-hint" style="font-size:13px; color:var(--muted); margin-bottom:6px;"></div>
+            <div>
+              <div class="va-hint-box" id="va-blanks">_ _ _ _ _ _ _ _</div>
+            </div>
+            <div class="va-input-row">
+              <input type="text" id="va-input" placeholder="Gõ từ tiếng Anh vào đây..." autocomplete="off" onkeydown="if(event.key==='Enter') checkVietAnh()" />
+              <button class="btn" style="white-space:nowrap;" onclick="checkVietAnh()">✅ Kiểm tra</button>
+            </div>
+            <div id="va-skip-wrap">
+              <button class="btn btn-secondary btn-sm" onclick="revealVietAnh()">👁️ Hiện đáp án</button>
+            </div>
+            <div id="va-feedback" class="va-feedback hidden"></div>
           </div>
 
+          <!-- MẶT SAU CHUNG -->
           <div id="fc-back" class="hidden">
             <div class="fc-divider"></div>
-            <div class="fc-meaning" id="fc-meaning">Nghĩa tiếng Việt</div>
+
+            <!-- Nội dung mặt sau khi học ANH -> VIỆT -->
+            <div id="back-en-vi">
+              <div class="fc-meaning" id="fc-meaning">Nghĩa tiếng Việt</div>
+            </div>
+
+            <!-- Nội dung mặt sau khi học VIỆT -> ANH -->
+            <div id="back-vi-en" class="hidden">
+              <div class="fc-word" id="va-word-back" style="font-size:30px; margin-top:4px;">Word</div>
+              <div class="fc-ipa" id="va-ipa-back">/wɜːrd/ (n)</div>
+              <div id="va-ipa-tv-back" class="hidden" style="font-size:15px; font-weight:700; color:#d97706; margin-top:-6px; margin-bottom:10px;"></div>
+              <div class="flex-row" style="justify-content:center; margin-bottom:12px;">
+                <button class="btn btn-secondary btn-sm" onclick="speakCurrent('en-US')">🔊 Nghe US</button>
+                <button class="btn btn-secondary btn-sm" onclick="speakCurrent('en-GB')">🔊 Nghe UK</button>
+              </div>
+            </div>
+
             <div id="fc-example-wrap" class="hidden">
               <div class="fc-example" id="fc-example"></div>
             </div>
@@ -483,10 +544,12 @@
       tpBadge.textContent = card.topic || "";
       tpBadge.classList.toggle("hidden", !card.topic);
 
-      document.getElementById("fc-word").textContent = card.word;
+      const dir = document.getElementById("studyDirection").value;
       const ipaText = [card.ipa, card.pos ? `(${card.pos})` : ""].filter(Boolean).join(" ");
-      document.getElementById("fc-ipa").textContent = ipaText || " ";
 
+      // Điền dữ liệu cho cả 2 chế độ
+      document.getElementById("fc-word").textContent = card.word;
+      document.getElementById("fc-ipa").textContent = ipaText || " ";
       const ipaTvEl = document.getElementById("fc-ipa-tv");
       if (card.ipa_tv) {
         ipaTvEl.textContent = "🗣️ " + card.ipa_tv;
@@ -494,8 +557,29 @@
       } else {
         ipaTvEl.classList.add("hidden");
       }
-
       document.getElementById("fc-meaning").textContent = card.meaning;
+
+      // Dữ liệu chế độ Việt -> Anh
+      document.getElementById("va-meaning-front").textContent = card.meaning;
+      const letterCount = card.word.replace(/\s+/g, "").length;
+      document.getElementById("va-pos-hint").textContent =
+        [card.pos ? `Từ loại: (${card.pos})` : "", `Gợi ý: ${letterCount} ký tự`].filter(Boolean).join(" • ");
+      document.getElementById("va-blanks").textContent = buildBlanksHint(card.word);
+      const vaInput = document.getElementById("va-input");
+      vaInput.value = "";
+      document.getElementById("va-feedback").classList.add("hidden");
+      document.getElementById("va-skip-wrap").classList.remove("hidden");
+
+      document.getElementById("va-word-back").textContent = card.word;
+      document.getElementById("va-ipa-back").textContent = ipaText || " ";
+      const vaIpaTvBack = document.getElementById("va-ipa-tv-back");
+      if (card.ipa_tv) {
+        vaIpaTvBack.textContent = "🗣️ " + card.ipa_tv;
+        vaIpaTvBack.classList.remove("hidden");
+      } else {
+        vaIpaTvBack.classList.add("hidden");
+      }
+
       const exWrap = document.getElementById("fc-example-wrap");
       if (card.example) {
         document.getElementById("fc-example").textContent = card.example;
@@ -508,8 +592,80 @@
       const lblMap = { 7: "1 tuần", 30: "1 tháng", 90: "3 tháng", 365: "1 năm" };
       document.getElementById("known-next-lbl").textContent = `Ôn sau ${lblMap[nextKnownDays] || (nextKnownDays + " ngày")}`;
 
+      // Chuyển đổi giao diện theo chiều học
+      const isViEn = dir === "vi_en";
+      document.getElementById("front-en-vi").classList.toggle("hidden", isViEn);
+      document.getElementById("front-vi-en").classList.toggle("hidden", !isViEn);
+      document.getElementById("back-en-vi").classList.toggle("hidden", isViEn);
+      document.getElementById("back-vi-en").classList.toggle("hidden", !isViEn);
+
       document.getElementById("fc-front-actions").classList.remove("hidden");
       document.getElementById("fc-back").classList.add("hidden");
+
+      if (isViEn) {
+        setTimeout(() => vaInput.focus(), 50);
+      }
+    }
+
+    function buildBlanksHint(word) {
+      return String(word || "")
+        .trim()
+        .split("")
+        .map(ch => {
+          if (ch === " ") return "   ";
+          if (/[a-zA-Z0-9]/.test(ch)) return "_";
+          return ch;
+        })
+        .join(" ");
+    }
+
+    function checkVietAnh() {
+      const card = studyQueue[currentIdx];
+      if (!card) return;
+      const typed = document.getElementById("va-input").value.trim();
+      const target = String(card.word || "").trim();
+      const fb = document.getElementById("va-feedback");
+
+      if (!typed) {
+        alert("Hãy gõ từ tiếng Anh bạn nhớ vào ô trước khi kiểm tra!");
+        return;
+      }
+
+      const tLow = typed.toLowerCase();
+      const gLow = target.toLowerCase();
+
+      if (tLow === gLow) {
+        fb.className = "va-feedback ok";
+        fb.innerHTML = `✅ <strong>Chính xác!</strong> Bạn đã gõ đúng: <span class="ch-ok">${escapeHtml(typed)}</span>`;
+      } else {
+        // So sánh từng ký tự để tô đỏ chỗ sai
+        const maxLen = Math.max(typed.length, target.length);
+        let diffHtml = "";
+        for (let i = 0; i < maxLen; i++) {
+          const tc = typed[i];
+          const gc = target[i];
+          if (tc !== undefined && gc !== undefined && tc.toLowerCase() === gc.toLowerCase()) {
+            diffHtml += `<span class="ch-ok">${escapeHtml(tc)}</span>`;
+          } else if (tc !== undefined) {
+            diffHtml += `<span class="ch-err">${escapeHtml(tc)}</span>`;
+          } else {
+            diffHtml += `<span class="ch-err">_</span>`;
+          }
+        }
+        fb.className = "va-feedback err";
+        fb.innerHTML = `❌ <strong>Chưa chính xác!</strong> Bạn gõ: <span style="font-size:19px; letter-spacing:1px;">${diffHtml}</span>`;
+      }
+
+      fb.classList.remove("hidden");
+      document.getElementById("va-skip-wrap").classList.add("hidden");
+      document.getElementById("fc-back").classList.remove("hidden");
+    }
+
+    function revealVietAnh() {
+      const fb = document.getElementById("va-feedback");
+      fb.classList.add("hidden");
+      document.getElementById("va-skip-wrap").classList.add("hidden");
+      document.getElementById("fc-back").classList.remove("hidden");
     }
 
     function flipCard() {
