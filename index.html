@@ -371,15 +371,15 @@
     <div id="tab-library" class="card hidden">
       <div class="flex-row" style="justify-content:space-between; margin-bottom:14px;">
         <div class="flex-row" style="flex:1;">
-          <input type="text" id="libSearch" placeholder="Tìm từ vựng, nghĩa, chủ đề..." oninput="renderLibrary()" style="max-width:240px;" />
-          <select id="libStatus" onchange="renderLibrary()" style="width:auto;">
+          <input type="text" id="libSearch" placeholder="Tìm từ vựng, nghĩa, chủ đề..." oninput="libPage=1; renderLibrary()" style="max-width:240px;" />
+          <select id="libStatus" onchange="libPage=1; renderLibrary()" style="width:auto;">
             <option value="">Tất cả màu</option>
             <option value="new">🔵 Từ mới</option>
             <option value="strange">🔴 Từ Lạ</option>
             <option value="familiar_new">🟠 Lạ mà quen</option>
             <option value="known">🟢 Từ quen</option>
           </select>
-          <select id="libTime" onchange="renderLibrary()" style="width:auto;">
+          <select id="libTime" onchange="libPage=1; renderLibrary()" style="width:auto;">
             <option value="all">Mọi thời gian</option>
             <option value="day">Hôm nay</option>
             <option value="week">Tuần này</option>
@@ -402,6 +402,13 @@
           </thead>
           <tbody id="lib-body"></tbody>
         </table>
+      </div>
+      <div id="lib-pagination" class="flex-row hidden" style="justify-content:space-between; margin-top:14px; padding-top:12px; border-top:1px solid var(--border); font-size:13px; color:var(--muted);">
+        <span id="lib-page-info"></span>
+        <div class="flex-row">
+          <button class="btn btn-secondary btn-sm" id="lib-prev-btn" onclick="changeLibPage(-1)">◀ Trước</button>
+          <button class="btn btn-secondary btn-sm" id="lib-next-btn" onclick="changeLibPage(1)">Sau ▶</button>
+        </div>
       </div>
     </div>
   </div>
@@ -484,9 +491,23 @@
     }
 
     async function loadCards() {
-      const { data, error } = await sb.from("vocab_cards").select("*").order("created_at", { ascending: false });
-      if (error) return alert("Lỗi tải dữ liệu: " + error.message);
-      allCards = data || [];
+      const pageSize = 1000;
+      let from = 0;
+      let fetched = [];
+      while (true) {
+        const { data, error } = await sb
+          .from("vocab_cards")
+          .select("*")
+          .order("created_at", { ascending: false })
+          .range(from, from + pageSize - 1);
+        if (error) return alert("Lỗi tải dữ liệu: " + error.message);
+        if (!data || data.length === 0) break;
+        fetched = fetched.concat(data);
+        if (data.length < pageSize) break;
+        from += pageSize;
+      }
+      allCards = fetched;
+      libPage = 1;
       updateStats();
       buildStudyQueue();
       renderLibrary();
@@ -914,6 +935,14 @@
       await loadCards();
     }
 
+    let libPage = 1;
+    const LIB_PAGE_SIZE = 50;
+
+    function changeLibPage(delta) {
+      libPage += delta;
+      renderLibrary();
+    }
+
     function renderLibrary() {
       const q = document.getElementById("libSearch").value.trim().toLowerCase();
       const st = document.getElementById("libStatus").value;
@@ -930,11 +959,32 @@
       });
 
       const tbody = document.getElementById("lib-body");
+      const pagEl = document.getElementById("lib-pagination");
+
       if (list.length === 0) {
         tbody.innerHTML = `<tr><td colspan="5" style="text-align:center; color:var(--muted);">Chưa có từ vựng nào khớp bộ lọc.</td></tr>`;
+        pagEl.classList.add("hidden");
         return;
       }
-      tbody.innerHTML = list.map(c => {
+
+      const totalPages = Math.max(1, Math.ceil(list.length / LIB_PAGE_SIZE));
+      if (libPage > totalPages) libPage = totalPages;
+      if (libPage < 1) libPage = 1;
+
+      const startIdx = (libPage - 1) * LIB_PAGE_SIZE;
+      const pageItems = list.slice(startIdx, startIdx + LIB_PAGE_SIZE);
+
+      if (list.length > LIB_PAGE_SIZE) {
+        pagEl.classList.remove("hidden");
+        document.getElementById("lib-page-info").textContent =
+          `Hiển thị ${startIdx + 1}–${Math.min(startIdx + LIB_PAGE_SIZE, list.length)} / ${list.length} từ (Trang ${libPage}/${totalPages})`;
+        document.getElementById("lib-prev-btn").disabled = libPage <= 1;
+        document.getElementById("lib-next-btn").disabled = libPage >= totalPages;
+      } else {
+        pagEl.classList.add("hidden");
+      }
+
+      tbody.innerHTML = pageItems.map(c => {
         const meta = STATUS_META[c.status] || STATUS_META.new;
         const nextDt = new Date(c.next_review_at).toLocaleDateString("vi-VN");
         return `<tr>
