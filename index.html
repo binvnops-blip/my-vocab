@@ -186,6 +186,7 @@
           </div>
           <div class="fc-word" id="fc-word">Word</div>
           <div class="fc-ipa" id="fc-ipa">/wɜːrd/ (n)</div>
+          <div id="fc-ipa-tv" class="hidden" style="font-size:15px; font-weight:700; color:#d97706; margin-top:-6px; margin-bottom:12px;"></div>
           <div class="flex-row" style="justify-content:center; margin-bottom:8px;">
             <button class="btn btn-secondary btn-sm" onclick="speakCurrent('en-US')">🔊 Nghe US</button>
             <button class="btn btn-secondary btn-sm" onclick="speakCurrent('en-GB')">🔊 Nghe UK</button>
@@ -231,12 +232,17 @@
       <div class="grid-2">
         <div class="form-group">
           <label>Từ vựng tiếng Anh *</label>
-          <input type="text" id="inWord" placeholder="Ví dụ: Manifest" />
+          <input type="text" id="inWord" placeholder="Ví dụ: Manifest" oninput="checkLiveDuplicate()" />
+          <div id="dup-hint" class="hidden" style="margin-top:5px; font-size:12px; color:#b45309; background:#fffbeb; border:1px solid #fde68a; padding:6px 8px; border-radius:7px; line-height:1.4;"></div>
         </div>
         <div class="form-group">
           <label>Phiên âm IPA</label>
           <input type="text" id="inIpa" placeholder="Ví dụ: /ˈmæn.ɪ.fest/" />
         </div>
+      </div>
+      <div class="form-group">
+        <label>IPA Tiếng Việt (Cách đọc bồi)</label>
+        <input type="text" id="inIpaTv" placeholder="Ví dụ: MÉ-ni-fét (xì-t)" />
       </div>
       <div class="grid-2">
         <div class="form-group">
@@ -268,7 +274,7 @@
 
       <hr style="border:none; border-top:1px solid var(--border); margin:24px 0;" />
       <h3>Hoặc nhập hàng loạt từ file Excel (.xlsx)</h3>
-      <p style="font-size:13px; color:var(--muted); margin-top:-6px;">File Excel gồm các cột: <code>Word</code>, <code>IPA</code>, <code>POS</code>, <code>Meaning</code>, <code>Example</code>, <code>Topic</code>.</p>
+      <p style="font-size:13px; color:var(--muted); margin-top:-6px;">File Excel gồm các cột: <code>Word</code>, <code>IPA_TV</code>, <code>IPA</code>, <code>POS</code>, <code>Meaning</code>, <code>Example</code>, <code>Topic</code>.</p>
       <div class="flex-row" style="background:#f8fafc; padding:14px; border-radius:10px; border:1px dashed #94a3b8;">
         <input type="file" id="excelImportInput" accept=".xlsx,.xls" />
         <button class="btn btn-sm" onclick="importFromExcel()">📥 Nhập từ Excel</button>
@@ -321,10 +327,8 @@
     // =====================================================================
     // DÁN THÔNG TIN SUPABASE PROJECT MỚI CỦA BẠN VÀO 2 DÒNG DƯỚI ĐÂY
     // =====================================================================
-    //const SUPABASE_URL = "DAN_PROJECT_URL_CUA_BAN_VAO_DAY";
-    //const SUPABASE_ANON_KEY = "DAN_ANON_KEY_CUA_BAN_VAO_DAY";
     const SUPABASE_URL = "https://msheblctwkhocxkvxzpa.supabase.co";
-    const SUPABASE_ANON_KEY = "sb_publishable_6b3ltkmziO1XcDh2lXfZyA_z9rehaPV";
+    const SUPABASE_ANON_KEY = "DAN_ANON_KEY_CUA_BAN_VAO_DAY";
 
     let sb = null;
     if (SUPABASE_URL.startsWith("https://")) {
@@ -483,6 +487,14 @@
       const ipaText = [card.ipa, card.pos ? `(${card.pos})` : ""].filter(Boolean).join(" ");
       document.getElementById("fc-ipa").textContent = ipaText || " ";
 
+      const ipaTvEl = document.getElementById("fc-ipa-tv");
+      if (card.ipa_tv) {
+        ipaTvEl.textContent = "🗣️ " + card.ipa_tv;
+        ipaTvEl.classList.remove("hidden");
+      } else {
+        ipaTvEl.classList.add("hidden");
+      }
+
       document.getElementById("fc-meaning").textContent = card.meaning;
       const exWrap = document.getElementById("fc-example-wrap");
       if (card.example) {
@@ -545,15 +557,49 @@
       renderCurrentCard();
     }
 
+    function normStr(s) {
+      return String(s || "").trim().toLowerCase().replace(/\s+/g, " ");
+    }
+
+    function checkLiveDuplicate() {
+      const word = normStr(document.getElementById("inWord").value);
+      const hintEl = document.getElementById("dup-hint");
+      if (!word) {
+        hintEl.classList.add("hidden");
+        return;
+      }
+      const matches = allCards.filter(c => normStr(c.word) === word);
+      if (matches.length === 0) {
+        hintEl.classList.add("hidden");
+        return;
+      }
+      const summary = matches.map(m => `${m.pos ? "(" + m.pos + ") " : ""}${m.meaning}`).join(" | ");
+      hintEl.textContent = `⚠️ Từ này đã có trong kho: ${summary}`;
+      hintEl.classList.remove("hidden");
+    }
+
     async function addSingleWord() {
       const word = document.getElementById("inWord").value.trim();
+      const pos = document.getElementById("inPos").value.trim();
       const meaning = document.getElementById("inMeaning").value.trim();
       if (!word || !meaning) return alert("Vui lòng nhập Từ vựng và Nghĩa tiếng Việt!");
 
+      const nWord = normStr(word);
+      const nPos = normStr(pos);
+      const sameWordCards = allCards.filter(c => normStr(c.word) === nWord);
+      const samePosCards = sameWordCards.filter(c => normStr(c.pos) === nPos);
+
+      if (samePosCards.length > 0) {
+        const listText = samePosCards.map(c => `- ${c.pos ? "(" + c.pos + ") " : ""}${c.meaning}`).join("\n");
+        const ok = confirm(`⚠️ Từ "${word}"${pos ? " (" + pos + ")" : ""} đã có trong kho với nghĩa:\n${listText}\n\nBạn vẫn muốn lưu thêm thẻ mới này không?`);
+        if (!ok) return;
+      }
+
       const payload = {
         word,
+        ipa_tv: document.getElementById("inIpaTv").value.trim(),
         ipa: document.getElementById("inIpa").value.trim(),
-        pos: document.getElementById("inPos").value.trim(),
+        pos,
         meaning,
         example: document.getElementById("inExample").value.trim(),
         topic: document.getElementById("inTopic").value.trim(),
@@ -564,15 +610,20 @@
       const { error } = await sb.from("vocab_cards").insert([payload]);
       if (error) return alert("Lỗi thêm từ: " + error.message);
 
-      ["inWord", "inIpa", "inPos", "inMeaning", "inExample"].forEach(id => document.getElementById(id).value = "");
-      showToast("✅ Đã thêm từ mới: " + word);
+      ["inWord", "inIpaTv", "inIpa", "inPos", "inMeaning", "inExample"].forEach(id => document.getElementById(id).value = "");
+      document.getElementById("dup-hint").classList.add("hidden");
+      if (sameWordCards.length > 0 && samePosCards.length === 0) {
+        showToast(`✅ Đã thêm "${word}" (${pos || "dạng mới"}) — từ này đã có dạng khác trong kho!`);
+      } else {
+        showToast("✅ Đã thêm từ mới: " + word);
+      }
       await loadCards();
     }
 
     function downloadSampleExcel() {
       const rows = [
-        { Word: "Manifest", IPA: "/ˈmæn.ɪ.fest/", POS: "v", Meaning: "Biểu hiện rõ, thu hút mục tiêu", Example: "She manifested her goals through daily habits.", Topic: "Life" },
-        { Word: "Clearance", IPA: "/ˈklɪr.əns/", POS: "n", Meaning: "Thông quan hàng hóa", Example: "Customs clearance was completed ahead of SLA.", Topic: "Work" }
+        { Word: "Manifest", IPA_TV: "MÉ-ni-fét (xì-t)", IPA: "/ˈmæn.ɪ.fest/", POS: "v", Meaning: "Biểu hiện rõ, thu hút mục tiêu", Example: "She manifested her goals through daily habits.", Topic: "Life" },
+        { Word: "Clearance", IPA_TV: "CLIA-rờn (xì)", IPA: "/ˈklɪr.əns/", POS: "n", Meaning: "Thông quan hàng hóa", Example: "Customs clearance was completed ahead of SLA.", Topic: "Work" }
       ];
       const ws = XLSX.utils.json_to_sheet(rows);
       const wb = XLSX.utils.book_new();
@@ -586,24 +637,55 @@
       const buf = await file.arrayBuffer();
       const wb = XLSX.read(buf, { type: "array" });
       const rows = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { defval: "" });
-      const toInsert = rows
-        .filter(r => String(r.Word || r.word || "").trim() && String(r.Meaning || r.meaning || "").trim())
-        .map(r => ({
-          word: String(r.Word || r.word).trim(),
+
+      const existingKeys = new Set(
+        allCards.map(c => `${normStr(c.word)}||${normStr(c.pos)}||${normStr(c.meaning)}`)
+      );
+
+      const toInsert = [];
+      let skippedCount = 0;
+
+      for (const r of rows) {
+        const word = String(r.Word || r.word || "").trim();
+        const meaning = String(r.Meaning || r.meaning || "").trim();
+        if (!word || !meaning) continue;
+
+        const pos = String(r.POS || r.pos || "").trim();
+        const key = `${normStr(word)}||${normStr(pos)}||${normStr(meaning)}`;
+
+        if (existingKeys.has(key)) {
+          skippedCount++;
+          continue;
+        }
+        existingKeys.add(key);
+
+        toInsert.push({
+          word,
+          ipa_tv: String(r.IPA_TV || r.ipa_tv || r["IPA Tiếng Việt"] || "").trim(),
           ipa: String(r.IPA || r.ipa || "").trim(),
-          pos: String(r.POS || r.pos || "").trim(),
-          meaning: String(r.Meaning || r.meaning).trim(),
+          pos,
+          meaning,
           example: String(r.Example || r.example || "").trim(),
           topic: String(r.Topic || r.topic || "").trim(),
           status: "new",
           next_review_at: new Date().toISOString()
-        }));
+        });
+      }
 
-      if (toInsert.length === 0) return alert("File Excel không có dòng dữ liệu hợp lệ!");
+      if (toInsert.length === 0) {
+        document.getElementById("excelImportInput").value = "";
+        return alert(skippedCount > 0
+          ? `Tất cả ${skippedCount} dòng trong file Excel đều đã tồn tại (trùng Từ + Từ loại + Nghĩa). Không có từ mới nào được thêm.`
+          : "File Excel không có dòng dữ liệu hợp lệ!");
+      }
+
       const { error } = await sb.from("vocab_cards").insert(toInsert);
       if (error) return alert("Lỗi nhập Excel: " + error.message);
       document.getElementById("excelImportInput").value = "";
-      showToast(`✅ Đã nhập thành công ${toInsert.length} từ mới!`);
+      const msg = skippedCount > 0
+        ? `✅ Đã nhập ${toInsert.length} từ mới, bỏ qua ${skippedCount} dòng bị trùng!`
+        : `✅ Đã nhập thành công ${toInsert.length} từ mới!`;
+      showToast(msg);
       await loadCards();
     }
 
@@ -635,6 +717,7 @@
             <strong>${escapeHtml(c.word)}</strong>
             <button class="btn btn-secondary btn-sm" style="padding:2px 6px; font-size:11px; margin-left:4px;" onclick="speakText('${escapeHtml(c.word).replace(/'/g,"\\'")}', 'en-US')">🔊</button>
             <div style="font-size:12px; color:var(--muted);">${escapeHtml(c.ipa)} ${c.pos ? `(${escapeHtml(c.pos)})` : ""}</div>
+            ${c.ipa_tv ? `<div style="font-size:12px; color:#d97706; font-weight:600; margin-top:2px;">🗣️ ${escapeHtml(c.ipa_tv)}</div>` : ""}
           </td>
           <td>
             <div>${escapeHtml(c.meaning)}</div>
@@ -656,10 +739,10 @@
     }
 
     function exportVocabCSV() {
-      const headers = ["Word", "IPA", "POS", "Meaning", "Example", "Topic", "Status", "Review_Count", "Next_Review"];
+      const headers = ["Word", "IPA_TV", "IPA", "POS", "Meaning", "Example", "Topic", "Status", "Review_Count", "Next_Review"];
       const lines = [headers.join(",")];
       allCards.forEach(c => {
-        lines.push([c.word, c.ipa, c.pos, c.meaning, c.example, c.topic, c.status, c.review_count, c.next_review_at]
+        lines.push([c.word, c.ipa_tv, c.ipa, c.pos, c.meaning, c.example, c.topic, c.status, c.review_count, c.next_review_at]
           .map(v => `"${String(v || "").replace(/"/g, '""')}"`).join(","));
       });
       const blob = new Blob(["\uFEFF" + lines.join("\n")], { type: "text/csv;charset=utf-8;" });
