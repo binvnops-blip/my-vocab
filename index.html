@@ -86,15 +86,33 @@
     th { background: #f8fafc; font-weight: 700; color: #334155; }
     .toast { position: fixed; bottom: 20px; right: 20px; background: #0f172a; color: #fff; padding: 11px 16px; border-radius: 10px; font-size: 14px; z-index: 999; box-shadow: 0 10px 24px rgba(0,0,0,0.2); }
     
-    /* Việt -> Anh Typing Practice */
-    .va-hint-box {
-      font-family: "Courier New", Consolas, monospace;
-      font-size: 22px; font-weight: 800; letter-spacing: 4px;
-      color: #475569; background: #f8fafc; border: 1.5px dashed #cbd5e1;
-      padding: 10px 16px; border-radius: 10px; display: inline-block; margin: 10px 0 14px;
+    /* Việt -> Anh Typing Practice (Interactive Slots) */
+    .va-slots-wrap {
+      position: relative;
+      display: inline-flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 6px;
+      background: #f8fafc; border: 1.5px dashed #cbd5e1; border-radius: 12px;
+      padding: 14px 18px; margin: 10px auto 14px; cursor: text; min-width: 220px; max-width: 100%;
+      transition: border-color 0.15s, box-shadow 0.15s;
     }
-    .va-input-row { display: flex; gap: 8px; justify-content: center; max-width: 440px; margin: 0 auto 12px; }
-    .va-input-row input { text-align: center; font-size: 18px; font-weight: 700; letter-spacing: 1px; }
+    .va-slots-wrap.focused {
+      border-color: var(--primary); border-style: solid;
+      box-shadow: 0 0 0 3px rgba(79, 70, 229, 0.12); background: #fff;
+    }
+    .va-hidden-input {
+      position: absolute; opacity: 0; pointer-events: none; width: 1px; height: 1px;
+    }
+    .va-slot {
+      width: 28px; height: 38px; border-bottom: 2.5px solid #94a3b8;
+      display: inline-flex; align-items: center; justify-content: center;
+      font-family: "Courier New", Consolas, monospace;
+      font-size: 22px; font-weight: 800; color: #0f172a; transition: 0.12s;
+    }
+    .va-slot.active { border-bottom-color: var(--primary); background: #eef2ff; border-radius: 4px 4px 0 0; }
+    .va-slot.filled { border-bottom-color: #334155; }
+    .va-slot.ok { color: #16a34a; border-bottom-color: #16a34a; background: #f0fdf4; border-radius: 4px 4px 0 0; }
+    .va-slot.err { color: #dc2626; border-bottom-color: #dc2626; background: #fef2f2; border-radius: 4px 4px 0 0; }
+    .va-space-gap { width: 14px; display: inline-block; }
+    .va-actions-row { display: flex; gap: 8px; justify-content: center; align-items: center; flex-wrap: wrap; margin-bottom: 10px; }
     .va-feedback {
       margin: 12px auto 0; max-width: 500px; padding: 12px 14px; border-radius: 10px;
       font-size: 16px; line-height: 1.6; text-align: center;
@@ -226,16 +244,22 @@
           <!-- MẶT TRƯỚC: VIỆT -> ANH -->
           <div id="front-vi-en" class="hidden">
             <div class="fc-meaning" id="va-meaning-front" style="font-size:26px; margin:10px 0 4px;">Nghĩa tiếng Việt</div>
-            <div id="va-pos-hint" style="font-size:13px; color:var(--muted); margin-bottom:6px;"></div>
+            <div class="fc-ipa" id="va-ipa-front" style="margin-bottom:6px;"></div>
+            <div id="va-ipa-tv-front" class="hidden" style="font-size:15px; font-weight:700; color:#d97706; margin-bottom:8px;"></div>
+            <div id="va-pos-hint" style="font-size:12.5px; color:var(--muted); margin-bottom:4px;"></div>
+
             <div>
-              <div class="va-hint-box" id="va-blanks">_ _ _ _ _ _ _ _</div>
+              <div class="va-slots-wrap" id="va-slots-wrap" onclick="focusVaInput()" title="Bấm vào đây để gõ từ tiếng Anh">
+                <input type="text" id="va-input" class="va-hidden-input" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"
+                  oninput="onVaInput()" onfocus="setVaFocus(true)" onblur="setVaFocus(false)"
+                  onkeydown="if(event.key==='Enter') checkVietAnh()" />
+                <div id="va-slots" style="display:inline-flex; flex-wrap:wrap; justify-content:center; align-items:center; gap:6px;"></div>
+              </div>
             </div>
-            <div class="va-input-row">
-              <input type="text" id="va-input" placeholder="Gõ từ tiếng Anh vào đây..." autocomplete="off" onkeydown="if(event.key==='Enter') checkVietAnh()" />
-              <button class="btn" style="white-space:nowrap;" onclick="checkVietAnh()">✅ Kiểm tra</button>
-            </div>
-            <div id="va-skip-wrap">
-              <button class="btn btn-secondary btn-sm" onclick="revealVietAnh()">👁️ Hiện đáp án</button>
+
+            <div class="va-actions-row">
+              <button class="btn" style="padding:9px 20px;" onclick="checkVietAnh()">✅ Kiểm tra</button>
+              <button class="btn btn-secondary btn-sm" id="va-skip-btn" style="padding:9px 14px;" onclick="revealVietAnh()">👁️ Hiện đáp án</button>
             </div>
             <div id="va-feedback" class="va-feedback hidden"></div>
           </div>
@@ -561,14 +585,25 @@
 
       // Dữ liệu chế độ Việt -> Anh
       document.getElementById("va-meaning-front").textContent = card.meaning;
+      const vaIpaFront = document.getElementById("va-ipa-front");
+      vaIpaFront.textContent = card.ipa || "";
+      vaIpaFront.classList.toggle("hidden", !card.ipa);
+      const vaIpaTvFront = document.getElementById("va-ipa-tv-front");
+      if (card.ipa_tv) {
+        vaIpaTvFront.textContent = "🗣️ " + card.ipa_tv;
+        vaIpaTvFront.classList.remove("hidden");
+      } else {
+        vaIpaTvFront.classList.add("hidden");
+      }
       const letterCount = card.word.replace(/\s+/g, "").length;
       document.getElementById("va-pos-hint").textContent =
-        [card.pos ? `Từ loại: (${card.pos})` : "", `Gợi ý: ${letterCount} ký tự`].filter(Boolean).join(" • ");
-      document.getElementById("va-blanks").textContent = buildBlanksHint(card.word);
+        [card.pos ? `Từ loại: (${card.pos})` : "", `Bấm vào ô gạch dưới để gõ (${letterCount} ký tự)`].filter(Boolean).join(" • ");
       const vaInput = document.getElementById("va-input");
       vaInput.value = "";
+      vaChecked = false;
+      renderVaSlots(card.word, "", false);
       document.getElementById("va-feedback").classList.add("hidden");
-      document.getElementById("va-skip-wrap").classList.remove("hidden");
+      document.getElementById("va-skip-btn").classList.remove("hidden");
 
       document.getElementById("va-word-back").textContent = card.word;
       document.getElementById("va-ipa-back").textContent = ipaText || " ";
@@ -607,64 +642,98 @@
       }
     }
 
-    function buildBlanksHint(word) {
-      return String(word || "")
-        .trim()
-        .split("")
-        .map(ch => {
-          if (ch === " ") return "   ";
-          if (/[a-zA-Z0-9]/.test(ch)) return "_";
-          return ch;
-        })
-        .join(" ");
+    let vaChecked = false;
+
+    function focusVaInput() {
+      document.getElementById("va-input").focus();
+    }
+
+    function setVaFocus(isFocused) {
+      document.getElementById("va-slots-wrap").classList.toggle("focused", isFocused);
+    }
+
+    function onVaInput() {
+      const card = studyQueue[currentIdx];
+      if (!card) return;
+      const inputEl = document.getElementById("va-input");
+      const targetClean = String(card.word || "").replace(/\s+/g, "");
+      // Bỏ khoảng trắng để người dùng gõ liền mạch vào từng ô gạch
+      let val = inputEl.value.replace(/\s+/g, "");
+      if (val.length > targetClean.length) {
+        val = val.slice(0, targetClean.length);
+      }
+      inputEl.value = val;
+      vaChecked = false;
+      renderVaSlots(card.word, val, false);
+    }
+
+    function renderVaSlots(targetWord, typedClean, showResult) {
+      const container = document.getElementById("va-slots");
+      const chars = String(targetWord || "").trim().split("");
+      let htmlSlots = "";
+      let idx = 0;
+
+      for (let i = 0; i < chars.length; i++) {
+        const ch = chars[i];
+        if (ch === " ") {
+          htmlSlots += '<span class="va-space-gap"></span>';
+          continue;
+        }
+        const typedChar = typedClean[idx] || "";
+        let cls = "va-slot";
+        if (showResult) {
+          if (typedChar && typedChar.toLowerCase() === ch.toLowerCase()) {
+            cls += " ok";
+          } else {
+            cls += " err";
+          }
+        } else {
+          if (typedChar) cls += " filled";
+          else if (idx === typedClean.length) cls += " active";
+        }
+        htmlSlots += `<span class="${cls}">${escapeHtml(typedChar)}</span>`;
+        idx++;
+      }
+      container.innerHTML = htmlSlots;
     }
 
     function checkVietAnh() {
       const card = studyQueue[currentIdx];
       if (!card) return;
-      const typed = document.getElementById("va-input").value.trim();
+      const typedClean = document.getElementById("va-input").value.replace(/\s+/g, "").trim();
       const target = String(card.word || "").trim();
+      const targetClean = target.replace(/\s+/g, "");
       const fb = document.getElementById("va-feedback");
 
-      if (!typed) {
-        alert("Hãy gõ từ tiếng Anh bạn nhớ vào ô trước khi kiểm tra!");
-        return;
+      if (!typedClean) {
+        focusVaInput();
+        return showToast("Hãy gõ từ tiếng Anh vào ô gạch dưới trước khi kiểm tra!");
       }
 
-      const tLow = typed.toLowerCase();
-      const gLow = target.toLowerCase();
+      vaChecked = true;
+      renderVaSlots(target, typedClean, true);
 
-      if (tLow === gLow) {
+      if (typedClean.toLowerCase() === targetClean.toLowerCase()) {
         fb.className = "va-feedback ok";
-        fb.innerHTML = `✅ <strong>Chính xác!</strong> Bạn đã gõ đúng: <span class="ch-ok">${escapeHtml(typed)}</span>`;
+        fb.innerHTML = `✅ <strong>Chính xác tuyệt đối!</strong>`;
       } else {
-        // So sánh từng ký tự để tô đỏ chỗ sai
-        const maxLen = Math.max(typed.length, target.length);
-        let diffHtml = "";
-        for (let i = 0; i < maxLen; i++) {
-          const tc = typed[i];
-          const gc = target[i];
-          if (tc !== undefined && gc !== undefined && tc.toLowerCase() === gc.toLowerCase()) {
-            diffHtml += `<span class="ch-ok">${escapeHtml(tc)}</span>`;
-          } else if (tc !== undefined) {
-            diffHtml += `<span class="ch-err">${escapeHtml(tc)}</span>`;
-          } else {
-            diffHtml += `<span class="ch-err">_</span>`;
-          }
-        }
         fb.className = "va-feedback err";
-        fb.innerHTML = `❌ <strong>Chưa chính xác!</strong> Bạn gõ: <span style="font-size:19px; letter-spacing:1px;">${diffHtml}</span>`;
+        fb.innerHTML = `❌ <strong>Chưa chính xác!</strong> Các ký tự sai hoặc thiếu đã được tô đỏ ở trên.`;
       }
 
       fb.classList.remove("hidden");
-      document.getElementById("va-skip-wrap").classList.add("hidden");
+      document.getElementById("va-skip-btn").classList.add("hidden");
       document.getElementById("fc-back").classList.remove("hidden");
     }
 
     function revealVietAnh() {
-      const fb = document.getElementById("va-feedback");
-      fb.classList.add("hidden");
-      document.getElementById("va-skip-wrap").classList.add("hidden");
+      const card = studyQueue[currentIdx];
+      if (card) {
+        const typedClean = document.getElementById("va-input").value.replace(/\s+/g, "").trim();
+        renderVaSlots(card.word, typedClean, typedClean.length > 0);
+      }
+      document.getElementById("va-feedback").classList.add("hidden");
+      document.getElementById("va-skip-btn").classList.add("hidden");
       document.getElementById("fc-back").classList.remove("hidden");
     }
 
